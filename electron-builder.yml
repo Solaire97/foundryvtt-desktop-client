@@ -48,6 +48,32 @@ linux:
 appImage:
   artifactName: ${name}-${version}-x86_64.${ext}
 
+# Built on its own (npm run dist:flatpak): it needs flatpak-builder and the
+# runtimes below installed from Flathub. See the README.
+flatpak:
+  artifactName: ${name}-${version}-x86_64.${ext}
+  runtime: org.freedesktop.Platform
+  runtimeVersion: '25.08'
+  sdk: org.freedesktop.Sdk
+  base: org.electronjs.Electron2.BaseApp
+  baseVersion: '25.08'
+  # Narrower than electron-builder's default, which also opens the whole home
+  # folder: file pickers go through the portal, downloads to the Downloads folder.
+  finishArgs:
+    - --share=ipc
+    - --share=network
+    - --socket=wayland
+    - --socket=x11
+    - --socket=pulseaudio
+    # webcam and microphone for Foundry's A/V chat, and the GPU
+    - --device=all
+    - --talk-name=org.freedesktop.Notifications
+    # safeStorage keeps the saved passwords in the system keyring
+    - --talk-name=org.freedesktop.secrets
+    - --talk-name=org.kde.kwalletd5
+    - --talk-name=org.kde.kwalletd6
+    - --filesystem=xdg-download
+
 deb:
   artifactName: ${name}_${version}_amd64.${ext}
   packageCategory: games

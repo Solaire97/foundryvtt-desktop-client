@@ -63,10 +63,46 @@ jobs:
             dist/*.exe
             dist/latest*.yml
 
+  flatpak:
+    name: Linux (Flatpak)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install flatpak and the runtimes the package is built against
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder
+          # flatpak-builder runs its build steps in a user namespace, which
+          # Ubuntu 24.04 restricts by default
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub \
+            org.freedesktop.Platform//25.08 \
+            org.freedesktop.Sdk//25.08 \
+            org.electronjs.Electron2.BaseApp//25.08
+
+      - run: npm ci
+
+      - name: Package
+        run: npx electron-builder --linux flatpak --publish never
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages-Flatpak
+          if-no-files-found: error
+          path: dist/*.flatpak
+
   release:
     name: GitHub Release
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    # A Flatpak problem must not hold back the other packages.
+    needs: [build, flatpak]
+    if: ${{ !cancelled() && needs.build.result == 'success' && startsWith(github.ref, 'refs/tags/v') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -78,7 +114,9 @@ jobs:
 
       - name: Checksums
         working-directory: dist
-        run: sha256sum *.AppImage *.deb *.pacman *.tar.gz *.exe > SHA256SUMS.txt
+        run: |
+          shopt -s nullglob
+          sha256sum *.AppImage *.deb *.pacman *.tar.gz *.flatpak *.exe > SHA256SUMS.txt
 
       - uses: softprops/action-gh-release@v3
         with:
@@ -91,6 +129,7 @@ jobs:
             dist/*.deb
             dist/*.pacman
             dist/*.tar.gz
+            dist/*.flatpak
             dist/*.exe
             dist/latest*.yml
             dist/SHA256SUMS.txt

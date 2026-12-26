@@ -50,6 +50,10 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 if (process.platform === 'win32') app.setAppUserModelId('io.github.laporighini.fvttdesktop');
 
+// Under Flatpak the desktop file is named after the application id, which is
+// what the window must report for the desktop to match it with its icon.
+if (process.platform === 'linux' && process.env.FLATPAK_ID) app.setDesktopName(`${process.env.FLATPAK_ID}.desktop`);
+
 // Look like a regular Chromium browser to web servers (some OAuth providers
 // used by Foundry modules refuse "Electron" user agents).
 app.userAgentFallback = netUtils.stripUserAgent(app.userAgentFallback, app.getName());
@@ -626,6 +630,61 @@ function zoom(wc, delta) {
   else wc.setZoomLevel(Math.max(-5, Math.min(5, wc.getZoomLevel() + delta)));
 }
 
+/**
+ * Reload that ignores Chromium's cache and, with the local installation on,
+ * makes every installed file wait for a check with the server first.
+ */
+function hardReload(win) {
+  const server = serverOfWindow(win);
+  if (server && store.getSettings().localInstall) cacheFor(server).recheckAll();
+  win.webContents.reloadIgnoringCache();
+}
+
+/** Asks the server about every installed file now and reports what changed. */
+async function checkFileUpdates(win) {
+  const ctx = gameContext(win);
+  const server = serverOfWindow(win);
+  if (!ctx || !server || ctx.refreshing || !store.getSettings().localInstall) return;
+  ctx.refreshing = true;
+  const wc = win.webContents;
+  const page = (code) => wc.executeJavaScript(code, true).catch(() => null);
+  try {
+    await page(PAGE_HELPERS);
+    let last = 0;
+    const result = await cacheFor(server).refresh({
+      isCancelled: () => win.isDestroyed(),
+      onProgress: ({ done, total }) => {
+        const now = Date.now();
+        if (now - last < 500 && done < total) return;
+        last = now;
+        page(`__fvttClient.progress(${JSON.stringify(t('updatesProgress', { done, total }))}, ${total ? done / total : 1})`);
+      }
+    });
+    if (win.isDestroyed()) return;
+    const changed = result.updated + result.gone;
+    if (result.offline && result.done < result.total) {
+      await page(`__fvttClient.done(${JSON.stringify(t('updatesOffline'))})`);
+    } else if (!changed) {
+      await page(`__fvttClient.done(${JSON.stringify(t('updatesNone', { total: result.total }))})`);
+    } else {
+      await page(`__fvttClient.done(${JSON.stringify(t('updatesDone', { n: changed }))})`);
+      const { response } = await dialog.showMessageBox(win, {
+        type: 'info',
+        title: t('menuCheckUpdates'),
+        message: t('updatesDone', { n: changed }),
+        detail: t('updatesReloadHint'),
+        buttons: [t('updatesReloadNow'), t('updatesLater')],
+        defaultId: 0,
+        cancelId: 1,
+        noLink: true
+      });
+      if (response === 0 && !win.isDestroyed()) hardReload(win);
+    }
+  } catch { /* page navigated away */ } finally {
+    ctx.refreshing = false;
+  }
+}
+
 /** Empties Chromium's cache and the local installation of a server. */
 async function clearServerCache(server) {
   const ses = netUtils.sessionFor(server);
@@ -644,7 +703,7 @@ function buildGameMenu(win) {
     },
     { type: 'separator' },
     { label: t('menuReload'), accelerator: 'F5', click: () => wc.reload() },
-    { label: t('menuHardReload'), accelerator: 'Shift+F5', click: () => wc.reloadIgnoringCache() },
+    { label: t('menuHardReload'), accelerator: 'Shift+F5', click: () => hardReload(win) },
     { label: t('menuFullscreen'), accelerator: 'F11', click: () => win.setFullScreen(!win.isFullScreen()) },
     { type: 'separator' },
     { label: t('menuZoomIn'), accelerator: 'CmdOrCtrl+=', click: () => zoom(wc, 0.5) },
@@ -664,6 +723,11 @@ function buildGameMenu(win) {
           : t('menuInstallOff');
       })(),
       enabled: false
+    },
+    {
+      label: t('menuCheckUpdates'),
+      enabled: store.getSettings().localInstall,
+      click: () => checkFileUpdates(win)
     },
     {
       label: t('menuClearCache'),
@@ -697,7 +761,7 @@ function handleGameShortcut(win, input) {
   const lower = key.length === 1 ? key.toLowerCase() : key;
 
   if (key === 'F1') { buildGameMenu(win).popup({ window: win }); return true; }
-  if (key === 'F5') { if (ctrl || input.shift) wc.reloadIgnoringCache(); else wc.reload(); return true; }
+  if (key === 'F5') { if (ctrl || input.shift) hardReload(win); else wc.reload(); return true; }
   if (key === 'F11') { win.setFullScreen(!win.isFullScreen()); return true; }
   if (key === 'F12' || (ctrl && input.shift && lower === 'i')) { wc.toggleDevTools(); return true; }
   if (ctrl && input.shift && lower === 'l') { showLauncher(); return true; }

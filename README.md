@@ -20,6 +20,7 @@ Pick a world from your servers and play. The game runs on your computer, with it
 - Every static file the game needs (core code, systems, modules, maps, tokens, audio, fonts) is stored on disk the first time and then **loaded locally**.
 - As soon as you enter a world, the client downloads in the background the files of every scene, actor, item, journal and playlist you can see, with a progress notification inside Foundry.
 - Media files are served from disk immediately and checked against the server at most once a day. Code is checked once per session with a conditional request, so updated systems and modules are never stale. Pages, the API, socket.io and uploads always go to the server.
+- A file replaced on the server is **not** picked up in real time. Media are re-checked at most once a day and code once per session, and the new version shows up after a reload. To get changes at once, use **Check installed files for updates now** in the `F1` menu (it asks the server about every installed file and offers to reload), or `Shift+F5`, which reloads and makes each installed file check the server first.
 - The space used is shown for each server, and can be freed from the menu.
 
 ### Desktop app comforts
@@ -40,6 +41,7 @@ Download the packages from the [Releases](../../releases) page.
 | Arch / Manjaro / EndeavourOS | `fvtt-desktop-client-<version>-x86_64.pacman` | `sudo pacman -U fvtt-desktop-client-*.pacman` |
 | Debian / Ubuntu / Mint / Pop!_OS | `fvtt-desktop-client_<version>_amd64.deb` | `sudo apt install ./fvtt-desktop-client_*_amd64.deb` |
 | Any Linux | `fvtt-desktop-client-<version>-x86_64.AppImage` | `chmod +x *.AppImage && ./fvtt-desktop-client-*.AppImage` |
+| Any Linux (sandboxed) | `fvtt-desktop-client-<version>-x86_64.flatpak` | `flatpak install --user ./fvtt-desktop-client-*.flatpak` |
 | Windows 10/11 (installer) | `fvtt-desktop-client-<version>-setup-x64.exe` | double-click |
 | Windows (no installation) | `fvtt-desktop-client-<version>-portable-x64.exe` | double-click |
 
@@ -47,6 +49,7 @@ Notes:
 
 - **Windows SmartScreen**: the executables are not signed, so Windows may show "Windows protected your PC". Click *More info → Run anyway*.
 - **AppImage on Ubuntu 24.04+**: AppArmor blocks Chromium's sandbox for AppImages. Use the `.deb` (it installs an AppArmor profile) or start the AppImage with `--no-sandbox`.
+- **Flatpak**: the bundle needs the Freedesktop 25.08 runtime from Flathub (`flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo` once, then the install command above pulls it in). Start it from the menu or with `flatpak run io.github.laporighini.fvttdesktop`. It can reach the network, audio, GPU and webcam, the system keyring and notifications, and your Downloads folder, but not the rest of your home. Settings and installed game files live in `~/.var/app/io.github.laporighini.fvttdesktop/config/FVTT Desktop Client/`.
 - **Arch, AUR**: `packaging/aur/` contains a `PKGBUILD` (`fvtt-desktop-client-bin`) built from the release tarball: `cd packaging/aur && makepkg -si`. It works once the repository is public.
 - On Linux desktops without a keyring (i3, Sway, Hyprland…) passwords are stored with weak protection and the app says so. Install `gnome-keyring` or `kwallet` for real encryption.
 
@@ -61,8 +64,8 @@ In-game shortcuts:
 
 | Key | Action |
 |---|---|
-| `F1` | Client menu (choose world, install world files, cache, log out, about…) |
-| `F5` / `Shift+F5` | Reload / reload ignoring cache |
+| `F1` | Client menu (choose world, install world files, check file updates, cache, log out, about…) |
+| `F5` / `Shift+F5` | Reload / reload ignoring cache and re-check every installed file |
 | `F11` | Fullscreen |
 | `Ctrl+Shift+L` | Back to the world chooser |
 | `Ctrl +` / `Ctrl -` / `Ctrl 0` | Zoom |
@@ -92,8 +95,10 @@ npm start              # run in development
 npm run check          # syntax checks and unit tests of pure helpers
 npm run dist:linux     # AppImage, deb, pacman, tar.gz in dist/
 npm run dist:win       # NSIS installer and portable exe in dist/
+npm run dist:flatpak   # Flatpak bundle in dist/ (needs flatpak-builder, see below)
 ```
 
+- The Flatpak bundle needs `flatpak` and `flatpak-builder`, and the runtimes it is built against, installed once from Flathub: `flatpak install --user flathub org.freedesktop.Platform//25.08 org.freedesktop.Sdk//25.08 org.electronjs.Electron2.BaseApp//25.08`. The runtime versions are set in `electron-builder.yml`; move them forward together when Freedesktop retires 25.08. This is a bundle for GitHub Releases, not a Flathub submission.
 - The `pacman` package needs `bsdtar` (`libarchive-tools` on Debian/Ubuntu, already there on Arch).
 - Building the Windows packages on Linux needs Wine, including 32-bit Wine for the NSIS installer. Letting GitHub Actions do it is easier.
 - Icons are generated from `build/icon.svg` with `npm run icons` (needs `rsvg-convert` and ImageMagick).
@@ -109,7 +114,7 @@ npm version 1.2.0      # updates package.json and creates the v1.2.0 tag
 git push --follow-tags
 ```
 
-…or create a release with a new `v*` tag from GitHub's Releases page. The workflow attaches every package and a `SHA256SUMS.txt` file; release notes written by hand are kept.
+…or create a release with a new `v*` tag from GitHub's Releases page. The workflow attaches every package and a `SHA256SUMS.txt` file; release notes written by hand are kept. The Flatpak is built by its own job, so a problem there does not stop the other packages from being released.
 
 ## Project layout
 

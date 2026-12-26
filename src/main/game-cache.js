@@ -307,6 +307,7 @@ class GameCache {
     this.indexFile = path.join(dir, 'index.json');
     this.index = new Map();
     this.checkedThisRun = new Set();
+    this.due = new Set(); // urls the next request must check with the server first
     this.pending = new Map(); // url -> Promise (dedupe concurrent stores)
     this.saveTimer = null;
     try {
@@ -356,6 +357,7 @@ class GameCache {
   async clear() {
     this.index.clear();
     this.checkedThisRun.clear();
+    this.due.clear();
     clearTimeout(this.saveTimer);
     await fsp.rm(this.dir, { recursive: true, force: true });
   }
@@ -513,12 +515,65 @@ class GameCache {
     return 'same';
   }
 
+  /** Checks one installed file with the server now, sharing a request already in flight. */
+  async check(entry) {
+    let p = this.pending.get(entry.url);
+    if (!p) {
+      p = this.revalidate(entry).finally(() => this.pending.delete(entry.url));
+      this.pending.set(entry.url, p);
+    }
+    const outcome = await p;
+    if (outcome !== 'offline') {
+      this.checkedThisRun.add(entry.url);
+      this.due.delete(entry.url);
+    }
+    return outcome;
+  }
+
+  /**
+   * Makes the next request of every installed file, media included, wait for
+   * a check with the server (a hard reload). Unchanged files cost one
+   * conditional request each and are then served from disk as before.
+   */
+  recheckAll() {
+    this.due = new Set(this.index.keys());
+  }
+
+  /**
+   * Checks every installed file with the server now. Files stored without an
+   * ETag or Last-Modified can't be checked without downloading them again, so
+   * they're left to the normal rules. Stops early if the server is unreachable.
+   */
+  async refresh({ onProgress, isCancelled, concurrency = 4 } = {}) {
+    const queue = [...this.index.values()].filter((e) => e.etag || e.lastModified);
+    const total = queue.length;
+    const result = { total, done: 0, updated: 0, gone: 0, offline: 0 };
+    let offlineInARow = 0;
+    const worker = async () => {
+      while (queue.length && !isCancelled?.() && offlineInARow < 5) {
+        const entry = queue.shift();
+        if (this.index.get(entry.url) === entry) {
+          const outcome = await this.check(entry);
+          if (outcome === 'updated') result.updated += 1;
+          else if (outcome === 'gone') result.gone += 1;
+          if (outcome === 'offline') { result.offline += 1; offlineInARow += 1; } else offlineInARow = 0;
+        }
+        result.done += 1;
+        onProgress?.({ ...result });
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(concurrency, Math.max(total, 1)) }, worker));
+    this.saveNow();
+    return result;
+  }
+
   async handle(req) {
     if (!this.eligible(req)) return passthrough(this.ses, req, this.origin);
 
     const entry = this.index.get(req.url);
     if (entry) {
-      if (entry.kind === 'media') {
+      const forced = this.due.has(req.url);
+      if (entry.kind === 'media' && !forced) {
         if (Date.now() - (entry.checkedAt || 0) > DAY && !this.pending.has(entry.url)) {
           const p = this.revalidate(entry).finally(() => this.pending.delete(entry.url));
           this.pending.set(entry.url, p);
@@ -527,14 +582,8 @@ class GameCache {
         if (local) return local;
       } else {
         let outcome = 'same';
-        if (!this.checkedThisRun.has(req.url)) {
-          let p = this.pending.get(req.url);
-          if (!p) {
-            p = this.revalidate(entry).finally(() => this.pending.delete(req.url));
-            this.pending.set(req.url, p);
-          }
-          outcome = await p;
-          if (outcome !== 'offline') this.checkedThisRun.add(req.url);
+        if (forced || !this.checkedThisRun.has(req.url)) {
+          outcome = await this.check(entry);
         }
         const current = this.index.get(req.url);
         if (outcome !== 'gone' && current) {
