@@ -20,7 +20,8 @@ Pick a world from your servers and play. The game runs on your computer, with it
 - Every static file the game needs (core code, systems, modules, maps, tokens, audio, fonts) is stored on disk the first time and then **loaded locally**.
 - As soon as you enter a world, the client downloads in the background the files of every scene, actor, item, journal and playlist you can see, with a progress notification inside Foundry.
 - Media files are served from disk immediately and checked against the server at most once a day. Code is checked once per session with a conditional request, so updated systems and modules are never stale. Pages, the API, socket.io and uploads always go to the server.
-- A file replaced on the server is **not** picked up in real time. Media are re-checked at most once a day and code once per session, and the new version shows up after a reload. To get changes at once, use **Check installed files for updates now** in the `F1` menu (it asks the server about every installed file and offers to reload), or `Shift+F5`, which reloads and makes each installed file check the server first.
+- A file replaced on the server is picked up **in the background**: while a game window is open, about every 15 minutes (never, 5, 15, 30 or 60 minutes in the settings; each player's timer is slightly randomised) the client asks the server about every installed file with one conditional request each, downloads what changed and shows a notice in the game. Reload the page (`F5`) to see the new version; what is already on screen stays as it was until then.
+- To check at once, use **Check installed files for updates now** in the `F1` menu (it offers to reload when something changed), or `Shift+F5`, which reloads and makes every installed file check the server first.
 - The space used is shown for each server, and can be freed from the menu.
 
 ### Desktop app comforts

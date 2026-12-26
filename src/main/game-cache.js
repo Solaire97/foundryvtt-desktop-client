@@ -544,7 +544,13 @@ class GameCache {
    * ETag or Last-Modified can't be checked without downloading them again, so
    * they're left to the normal rules. Stops early if the server is unreachable.
    */
-  async refresh({ onProgress, isCancelled, concurrency = 4 } = {}) {
+  refresh(options = {}) {
+    // Two windows of the same server (or a timer and the menu) share one pass.
+    if (!this.refreshJob) this.refreshJob = this.runRefresh(options).finally(() => { this.refreshJob = null; });
+    return this.refreshJob;
+  }
+
+  async runRefresh({ onProgress, isCancelled, concurrency = 4 }) {
     const queue = [...this.index.values()].filter((e) => e.etag || e.lastModified);
     const total = queue.length;
     const result = { total, done: 0, updated: 0, gone: 0, offline: 0 };

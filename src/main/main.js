@@ -353,6 +353,7 @@ function openGame(serverId, opts = {}) {
   const ctx = { win, serverId, attempts: [], install: null, readyWatch: 0, driving: false };
   games.set(winId, ctx);
   trackBounds(win, 'game');
+  scheduleUpdateCheck(ctx);
 
   const wc = win.webContents;
   const settings = store.getSettings();
@@ -419,6 +420,7 @@ function openGame(serverId, opts = {}) {
   });
 
   win.on('closed', () => {
+    clearTimeout(ctx.updateTimer);
     if (ctx.install) ctx.install.cancelled = true;
     games.delete(winId);
     if (!quitting && games.size === 0) showLauncher();
@@ -628,6 +630,46 @@ async function showLoadError(win, url, error) {
 function zoom(wc, delta) {
   if (delta === 0) wc.setZoomLevel(0);
   else wc.setZoomLevel(Math.max(-5, Math.min(5, wc.getZoomLevel() + delta)));
+}
+
+// Checking installed files in the background while a game window is open.
+const UPDATE_CHECK_CHOICES = [5, 15, 30, 60];
+
+function updateCheckMs() {
+  const minutes = Number(store.getSettings().updateCheckMinutes);
+  return UPDATE_CHECK_CHOICES.includes(minutes) ? minutes * 60_000 : 0;
+}
+
+/** Plans the next check of a game window, about one interval from now (±10%, so players don't all ask at once). */
+function scheduleUpdateCheck(ctx) {
+  clearTimeout(ctx.updateTimer);
+  const interval = updateCheckMs();
+  if (!interval || ctx.win.isDestroyed()) return;
+  ctx.updateTimer = setTimeout(() => backgroundUpdateCheck(ctx), interval * (0.9 + Math.random() * 0.2));
+}
+
+async function backgroundUpdateCheck(ctx) {
+  const { win } = ctx;
+  try {
+    const server = store.getServer(ctx.serverId);
+    if (win.isDestroyed() || !server || !store.getSettings().localInstall) return;
+    // Only while playing: not on the join or setup pages, nor while a download or a launch is running.
+    if (worldAdmin.screenOf(win, server.url) !== 'game' || ctx.refreshing || ctx.install || ctx.driving) return;
+    ctx.refreshing = true;
+    try {
+      const result = await cacheFor(server).refresh({ concurrency: 2, isCancelled: () => win.isDestroyed() });
+      const changed = result.updated + result.gone;
+      if (changed && !win.isDestroyed()) {
+        const page = (code) => win.webContents.executeJavaScript(code, true).catch(() => null);
+        await page(PAGE_HELPERS);
+        await page(`__fvttClient.done(${JSON.stringify(t('updatesAuto', { n: changed }))})`);
+      }
+    } finally {
+      ctx.refreshing = false;
+    }
+  } catch { /* window closed or page navigating */ } finally {
+    scheduleUpdateCheck(ctx);
+  }
 }
 
 /**
@@ -931,6 +973,7 @@ function registerIpc() {
     const before = store.getSettings();
     const { settings } = store.setSettings(patch);
     const languageChanged = before.language !== settings.language;
+    if (before.updateCheckMinutes !== settings.updateCheckMinutes) for (const g of games.values()) scheduleUpdateCheck(g);
     if (languageChanged) i18n.setLocale(settings.language, app.getLocale());
     // Compare with the values the app was started with, not the previous save.
     const restartNeeded = store.RESTART_KEYS.some((k) => bootSettings[k] !== settings[k]);
