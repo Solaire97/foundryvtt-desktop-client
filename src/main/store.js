@@ -17,7 +17,8 @@ const DEFAULT_SETTINGS = Object.freeze({
   autoConnectLast: false,
   localInstall: true,
   autoInstallWorld: true,
-  updateCheckMinutes: '15' // 0 = never; checks installed files while a game window is open
+  autoUpdate: true,
+  fileCheckMinutes: '15' // 0 = never; checks installed files while a game window is open
 });
 
 // Settings that only take effect after a restart (applied before app ready).

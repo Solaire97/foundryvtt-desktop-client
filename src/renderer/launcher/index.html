@@ -19,10 +19,18 @@
     </div>
     <div class="topbar-actions">
       <button class="btn ghost icon-only" id="btn-refresh" data-i18n-title="refresh" type="button"></button>
+      <button class="btn ghost" id="btn-import" type="button"><span class="ico" data-icon="upload"></span><span data-i18n="import"></span></button>
+      <button class="btn ghost" id="btn-export" type="button"><span class="ico" data-icon="download"></span><span data-i18n="export"></span></button>
       <button class="btn ghost icon-only" id="btn-settings" data-i18n-title="settings" type="button"></button>
       <button class="btn primary" id="btn-add" type="button"><span class="ico" data-icon="plus"></span><span data-i18n="addServer"></span></button>
     </div>
   </header>
+
+  <div id="update-banner" class="update-banner" role="status" hidden>
+    <span class="ico" data-icon="download"></span>
+    <div class="update-text"><strong id="update-title"></strong><small id="update-hint"></small></div>
+    <div class="update-actions" id="update-actions"></div>
+  </div>
 
   <main>
     <div id="server-list" class="server-list" aria-live="polite"></div>
@@ -31,7 +39,10 @@
       <img src="../../assets/icon.png" alt="" width="96" height="96">
       <h3 data-i18n="noServersTitle"></h3>
       <p data-i18n="noServersText"></p>
-      <button class="btn primary" id="btn-add-empty" type="button"><span class="ico" data-icon="plus"></span><span data-i18n="addServer"></span></button>
+      <div class="empty-actions">
+        <button class="btn primary" id="btn-add-empty" type="button"><span class="ico" data-icon="plus"></span><span data-i18n="addServer"></span></button>
+        <button class="btn" id="btn-import-empty" type="button"><span class="ico" data-icon="upload"></span><span data-i18n="importServers"></span></button>
+      </div>
     </section>
   </main>
 
@@ -121,6 +132,7 @@
           <option value="auto" data-i18n="languageAuto"></option>
           <option value="it">Italiano</option>
           <option value="en">English</option>
+          <option value="es">Español</option>
         </select>
       </label>
 
@@ -152,16 +164,26 @@
         <span><span data-i18n="autoInstallWorld"></span><small class="hint" data-i18n="autoInstallWorldHint"></small></span>
       </label>
       <label class="field">
-        <span data-i18n="updateCheck"></span>
-        <select name="updateCheckMinutes">
-          <option value="0" data-i18n="updateCheckOff"></option>
-          <option value="5" data-i18n="updateCheck5"></option>
-          <option value="15" data-i18n="updateCheck15"></option>
-          <option value="30" data-i18n="updateCheck30"></option>
-          <option value="60" data-i18n="updateCheck60"></option>
+        <span data-i18n="fileCheck"></span>
+        <select name="fileCheckMinutes">
+          <option value="0" data-i18n="fileCheckOff"></option>
+          <option value="5" data-i18n="fileCheck5"></option>
+          <option value="15" data-i18n="fileCheck15"></option>
+          <option value="30" data-i18n="fileCheck30"></option>
+          <option value="60" data-i18n="fileCheck60"></option>
         </select>
-        <small class="hint" data-i18n="updateCheckHint"></small>
+        <small class="hint" data-i18n="fileCheckHint"></small>
       </label>
+
+      <h4 data-i18n="updates"></h4>
+      <label class="check">
+        <input type="checkbox" name="autoUpdate">
+        <span><span data-i18n="autoUpdate"></span><small class="hint" data-i18n="autoUpdateHint"></small></span>
+      </label>
+      <div class="update-row">
+        <span id="update-status"></span>
+        <button class="btn small" type="button" id="btn-update-check" data-i18n="updateCheck"></button>
+      </div>
 
       <h4 data-i18n="behaviour"></h4>
       <label class="check">
@@ -183,6 +205,56 @@
       </div>
     </form>
   </dialog>
+
+  <!-- Export -->
+  <dialog id="dlg-export" class="modal">
+    <form id="form-export" method="dialog" novalidate>
+      <h3 id="export-title"></h3>
+      <p class="muted" data-i18n="exportIntro"></p>
+      <label class="check">
+        <input type="checkbox" name="includeSecrets">
+        <span><span data-i18n="exportSecrets"></span><small class="hint" data-i18n="exportSecretsHint"></small></span>
+      </label>
+      <div class="row-2" id="export-pass" hidden>
+        <label class="field">
+          <span data-i18n="passphrase"></span>
+          <input name="passphrase" type="password" autocomplete="new-password">
+        </label>
+        <label class="field">
+          <span data-i18n="passphraseRepeat"></span>
+          <input name="passphraseRepeat" type="password" autocomplete="new-password">
+        </label>
+      </div>
+      <p class="form-error" id="export-error" role="alert"></p>
+      <div class="actions">
+        <button class="btn ghost" type="button" data-close data-i18n="cancel"></button>
+        <button class="btn primary" type="submit" data-i18n="export"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Import -->
+  <dialog id="dlg-import" class="modal">
+    <form id="form-import" method="dialog" novalidate>
+      <h3 data-i18n="importTitle"></h3>
+      <p class="muted" id="import-from"></p>
+      <ul class="import-list" id="import-list"></ul>
+      <div id="import-pass" hidden>
+        <label class="field">
+          <span data-i18n="passphrase"></span>
+          <input name="passphrase" type="password" autocomplete="off">
+        </label>
+        <small class="hint" data-i18n="importSecretsHint"></small>
+      </div>
+      <p class="form-error" id="import-error" role="alert"></p>
+      <div class="actions">
+        <button class="btn ghost" type="button" data-close data-i18n="cancel"></button>
+        <button class="btn primary" type="submit" data-i18n="importDo"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="drop-overlay" class="drop-overlay" hidden><span data-i18n="dropHint"></span></div>
 
   <!-- Confirm -->
   <dialog id="dlg-confirm" class="modal small">

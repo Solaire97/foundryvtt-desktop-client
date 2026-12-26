@@ -24,6 +24,16 @@ Pick a world from your servers and play. The game runs on your computer, with it
 - To check at once, use **Check installed files for updates now** in the `F1` menu (it offers to reload when something changed), or `Shift+F5`, which reloads and makes every installed file check the server first.
 - The space used is shown for each server, and can be freed from the menu.
 
+### Export and import servers
+- **Export** all servers (top bar) or a single one (server menu → *Export this server*) to a `.json` file: address, user name and options.
+- Passwords and administrator keys are left out by default. Tick *Include passwords and administrator key* to add them, encrypted with a passphrase (scrypt + AES-256-GCM): the same passphrase is needed to import them.
+- **Import** from the top bar, the empty start screen, or by dropping the file on the window. A preview lists each server as *new* or *update* (same address and user name); updating keeps the server's saved passwords, worlds and installed files.
+
+### Automatic updates
+- Installed copies update themselves from the GitHub releases: the Windows installer and the AppImage download in the background and install when you close the app; `.deb` and `.pacman` packages download in the background and install from the world chooser (your system asks for the administrator password).
+- The MSI package, the portable Windows exe, the `tar.gz` archive and the AUR package can't replace themselves: the client tells you when a new release is out and opens its download page.
+- Checks run at startup and every 6 hours; automatic download can be turned off in the settings. Details are logged to `logs/updater.log`.
+
 ### Desktop app comforts
 - Separate session per server (cookies, cache and data never mix).
 - Audio/video chat permissions (microphone, webcam), clipboard, notifications and pointer lock, granted only to the configured server.
@@ -31,7 +41,7 @@ Pick a world from your servers and play. The game runs on your computer, with it
 - Graphics settings: hardware acceleration, ignore Chromium's GPU blocklist (helps on Linux), unlocked frame rate, force X11 on Wayland.
 - Music and sounds start right away, without the browser's "click to enable audio".
 - Optional acceptance of a self-signed certificate, per server and only for that host.
-- Interface in English and Italian.
+- Interface in English, Italian and Spanish (automatic from the system language, or chosen in the settings).
 
 ## Installation
 
@@ -45,10 +55,12 @@ Download the packages from the [Releases](../../releases) page.
 | Any Linux (sandboxed) | `fvtt-desktop-client-<version>-x86_64.flatpak` | `flatpak install --user ./fvtt-desktop-client-*.flatpak` |
 | Windows 10/11 (installer) | `fvtt-desktop-client-<version>-setup-x64.exe` | double-click |
 | Windows (no installation) | `fvtt-desktop-client-<version>-portable-x64.exe` | double-click |
+| Windows (MSI, all users) | `fvtt-desktop-client-<version>-x64.msi` | double-click, or `msiexec /i fvtt-desktop-client-<version>-x64.msi /qn` |
 
 Notes:
 
 - **Windows SmartScreen**: the executables are not signed, so Windows may show "Windows protected your PC". Click *More info → Run anyway*.
+- **MSI**: installs for every user of the PC (needs administrator rights) and suits company deployment with GPO, Intune or SCCM. A newer MSI replaces the installed one. MSI installs don't update themselves: the client tells you when a new release is out. Don't install both the MSI and the `setup.exe` on the same PC.
 - **AppImage on Ubuntu 24.04+**: AppArmor blocks Chromium's sandbox for AppImages. Use the `.deb` (it installs an AppArmor profile) or start the AppImage with `--no-sandbox`.
 - **Flatpak**: the bundle needs the Freedesktop 25.08 runtime from Flathub (`flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo` once, then the install command above pulls it in). Start it from the menu or with `flatpak run io.github.laporighini.fvttdesktop`. It can reach the network, audio, GPU and webcam, the system keyring and notifications, and your Downloads folder, but not the rest of your home. Settings and installed game files live in `~/.var/app/io.github.laporighini.fvttdesktop/config/FVTT Desktop Client/`.
 - **Arch, AUR**: `packaging/aur/` contains a `PKGBUILD` (`fvtt-desktop-client-bin`) built from the release tarball: `cd packaging/aur && makepkg -si`. It works once the repository is public.

@@ -61,6 +61,8 @@ jobs:
             dist/*.pacman
             dist/*.tar.gz
             dist/*.exe
+            dist/*.msi
+            dist/*.blockmap
             dist/latest*.yml
 
   flatpak:
@@ -116,7 +118,7 @@ jobs:
         working-directory: dist
         run: |
           shopt -s nullglob
-          sha256sum *.AppImage *.deb *.pacman *.tar.gz *.flatpak *.exe > SHA256SUMS.txt
+          sha256sum *.AppImage *.deb *.pacman *.tar.gz *.flatpak *.exe *.msi > SHA256SUMS.txt
 
       - uses: softprops/action-gh-release@v3
         with:
@@ -131,5 +133,7 @@ jobs:
             dist/*.tar.gz
             dist/*.flatpak
             dist/*.exe
+            dist/*.msi
+            dist/*.blockmap
             dist/latest*.yml
             dist/SHA256SUMS.txt

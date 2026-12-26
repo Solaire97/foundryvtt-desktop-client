@@ -64,6 +64,17 @@ const it = Object.keys(require('../src/main/i18n').dictionary());
 i18n.setLocale('it');
 const missing = it.filter((k) => i18n.t(k) === k);
 assert.deepEqual(missing, [], `missing strings: ${missing.join(', ')}`);
+// Every language has every key, with the same {placeholders}.
+const en = (() => { i18n.setLocale('en'); return require('../src/main/i18n').dictionary(); })();
+const es = require('../src/main/i18n-es');
+const holes = (s) => [...String(s).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');
+for (const k of Object.keys(en)) {
+  assert.ok(k in es, `es missing ${k}`);
+  assert.equal(holes(es[k]), holes(en[k]), `es placeholders differ in ${k}`);
+}
+i18n.setLocale('auto', 'es-ES');
+assert.equal(i18n.getLocale(), 'es');
+assert.equal(i18n.t('play'), 'Jugar');
 console.log('i18n ok');
 
 const cache = require('../src/main/game-cache');
@@ -136,3 +147,32 @@ assert.equal(failed.reply.server, 'nginx');
 assert.equal(failed.reply.body, '{"error":" bad request "}');
 assert.ok(!JSON.stringify(failed).includes('hunter2'), 'body values must never be reported');
 console.log('failure report ok');
+
+const upd = require('../src/main/updater');
+assert.equal(upd.compareVersions('1.2.0', '1.1.2'), 1);
+assert.equal(upd.compareVersions('v1.1.2', '1.1.2'), 0);
+assert.equal(upd.compareVersions('1.10.0', '1.9.9'), 1);
+assert.equal(upd.compareVersions('1.2.0', '1.2.1'), -1);
+console.log('updater ok');
+
+const transfer = require('../src/main/transfer');
+const srv = [
+  { name: 'Campagna', url: 'https://f.example.com', username: 'Gandalf', autoLogin: true, allowInvalidCert: false, passwordEnc: 'x' },
+  { name: 'Altro', url: 'http://192.168.1.10:30000', username: '', autoLogin: false, allowInvalidCert: true }
+];
+const secretsOf = (s) => (s.name === 'Campagna' ? { password: 'mellon', adminKey: 'k3y' } : {});
+const plain = transfer.buildExport(srv, { appVersion: '1.3.0' });
+assert.ok(!plain.includes('mellon') && !plain.includes('secrets'));
+const withSecrets = transfer.buildExport(srv, { includeSecrets: true, passphrase: 'frase-lunga', secretsOf });
+assert.ok(!withSecrets.includes('mellon') && !withSecrets.includes('k3y'));
+assert.throws(() => transfer.buildExport(srv, { includeSecrets: true, passphrase: '123', secretsOf }), /shortPassphrase/);
+const parsed = transfer.parseImport(withSecrets, store.normalizeUrl);
+assert.equal(parsed.servers.length, 2);
+assert.equal(parsed.hasSecrets, true);
+assert.deepEqual(transfer.decryptSecrets(parsed.secretsBlob, 'frase-lunga')[0], { password: 'mellon', adminKey: 'k3y' });
+assert.throws(() => transfer.decryptSecrets(parsed.secretsBlob, 'sbagliata'), /badPassphrase/);
+assert.throws(() => transfer.parseImport('{"hello":1}', store.normalizeUrl), /badFile/);
+assert.throws(() => transfer.parseImport('{"format":"fvtt-desktop-client/servers","version":99,"servers":[]}', store.normalizeUrl), /newerFile/);
+assert.equal(transfer.parseImport('{"url":"foundry.example.com/join"}', store.normalizeUrl).servers[0].url, 'http://foundry.example.com');
+assert.equal(transfer.safeFileName('Campagna del giovedì / test'), 'Campagna-del-giovedi-test');
+console.log('transfer ok');

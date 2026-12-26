@@ -1,3 +1,5 @@
+# Keep this id even after the GitHub rename: Windows uses it to recognise the
+# installed app (NSIS uninstall key, taskbar grouping) and to update it in place.
 appId: io.github.laporighini.fvttdesktop
 productName: FVTT Desktop Client
 copyright: Copyright © 2026 Lapo Righini
@@ -12,7 +14,7 @@ files:
   - LICENSE
 
 asar: true
-electronLanguages: [en-US, it]
+electronLanguages: [en-US, it, es, es-419]
 
 # ---------------------------------------------------------------- Linux
 linux:
@@ -26,7 +28,7 @@ linux:
   description: >-
     Client desktop non ufficiale per collegarsi ai server Foundry Virtual Tabletop:
     elenco server, accesso automatico, finestre di gioco dedicate e impostazioni GPU.
-  maintainer: Lapo Righini <laporighini@users.noreply.github.com>
+  maintainer: Lapo Righini <solaire97@users.noreply.github.com>
   vendor: Lapo Righini
   desktop:
     entry:
@@ -121,6 +123,8 @@ win:
       arch: [x64]
     - target: portable
       arch: [x64]
+    - target: msi
+      arch: [x64]
 
 nsis:
   artifactName: ${name}-${version}-setup-x64.${ext}
@@ -132,13 +136,25 @@ nsis:
   createStartMenuShortcut: true
   shortcutName: FVTT Desktop Client
   deleteAppDataOnUninstall: false
-  installerLanguages: [it_IT, en_US]
+  installerLanguages: [it_IT, en_US, es_ES]
 
 portable:
   artifactName: ${name}-${version}-portable-x64.${ext}
 
+# For system-wide installs and company deployment (GPO, Intune, SCCM).
+# The upgrade code comes from appId, so a newer MSI replaces an older one.
+# electron-updater can't update MSI installs: they get a download notice.
+msi:
+  artifactName: ${name}-${version}-x64.${ext}
+  perMachine: true
+  oneClick: true
+  runAfterFinish: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: FVTT Desktop Client
+
 publish:
   provider: github
-  owner: LapoRighini
+  owner: Solaire97
   repo: foundryvtt-desktop-client
   releaseType: release
